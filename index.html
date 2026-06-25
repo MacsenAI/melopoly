@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Melon Man: Crime Clues — Multiplayer</title>
+<link href="https://fonts.googleapis.com/css2?family=Creepster&family=Source+Sans+3:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<style>
+:root{--bg:#080c08;--felt:#14291a;--felt2:#1a3322;--card:#111e14;--border:#2a4a32;--fg:#dff0e4;--muted:#6a9a78;--accent:#4ade80;--gold:#fbbf24;--danger:#ef4444;--warn:#f59e0b;--pink:#f472b6;--cyan:#22d3ee}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:'Source Sans 3',sans-serif;min-height:100vh;overflow-x:hidden}
+canvas#particles{position:fixed;inset:0;z-index:0;pointer-events:none}
+.atmo{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse 600px 400px at 30% 40%,rgba(74,222,128,.04) 0%,transparent 70%),radial-gradient(ellipse 500px 500px at 75% 65%,rgba(251,191,36,.03) 0%,transparent 70%)}
+
+header{position:relative;z-index:10;text-align:center;padding:10px 16px 4px}
+header h1{font-family:'Creepster',cursive;font-size:clamp(1.4rem,3.5vw,2.2rem);color:var(--accent);text-shadow:0 0 30px rgba(74,222,128,.25),0 2px 0 #1a5a2a;letter-spacing:2px}
+header p{color:var(--muted);font-size:.8rem;margin-top:2px}
+
+.game-wrap{position:relative;z-index:10;display:flex;gap:12px;max-width:1280px;margin:6px auto;padding:0 10px 14px;align-items:flex-start}
+.board-col{flex:1;min-width:0}
+.side-col{width:290px;flex-shrink:0;display:flex;flex-direction:column;gap:10px}
+
+.board{display:grid;grid-template-columns:80px repeat(6,1fr) 80px;grid-template-rows:80px repeat(6,1fr) 80px;width:100%;max-width:680px;aspect-ratio:1;margin:0 auto;background:var(--felt);border:3px solid var(--border);border-radius:10px;box-shadow:0 8px 40px rgba(0,0,0,.6),inset 0 0 80px rgba(0,0,0,.3);position:relative;overflow:hidden}
+.board::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 40% 40%,rgba(74,222,128,.03),transparent 60%);pointer-events:none}
+
+.tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--felt2);border:1px solid var(--border);cursor:pointer;transition:all .2s;overflow:hidden;padding:2px}
+.tile:hover{background:#1f4029;z-index:2;box-shadow:0 0 10px rgba(74,222,128,.12)}
+.tile-band{position:absolute;z-index:1}
+.bottom-edge .tile-band{top:0;left:0;right:0;height:13px}
+.top-edge .tile-band{bottom:0;left:0;right:0;height:13px}
+.left-edge .tile-band{top:0;right:0;bottom:0;width:13px}
+.right-edge .tile-band{top:0;left:0;bottom:0;width:13px}
+.tile-body{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;width:100%;height:100%;padding:2px}
+.tile-icon{font-size:.85rem;line-height:1;margin:1px 0}
+.tile-name{font-size:.48rem;font-weight:700;text-transform:uppercase;letter-spacing:.3px;line-height:1.1;color:var(--fg);max-width:95%}
+.tile-cost{font-size:.55rem;font-weight:700;color:var(--gold);margin-top:1px}
+.tile.corner{background:linear-gradient(135deg,var(--felt2),#0f2016)}
+.corner .tile-name{font-size:.5rem;color:var(--accent)}
+.corner .tile-icon{font-size:1rem;color:var(--accent);margin-bottom:2px}
+.tile.clue-card-tile{background:linear-gradient(135deg,#2a1535,#1a0e22)}.tile.clue-card-tile .tile-icon{color:var(--pink)}
+.tile.event-card-tile{background:linear-gradient(135deg,#2a2510,#1a1a0a)}.tile.event-card-tile .tile-icon{color:var(--warn)}
+.tile.informant-tile{background:linear-gradient(135deg,#0a2525,#081a1a)}.tile.informant-tile .tile-icon{color:var(--cyan)}
+.tile.tax-tile{background:linear-gradient(135deg,#2a1010,#1a0808)}.tile.tax-tile .tile-icon{color:var(--danger)}
+
+/* Player tokens */
+.tokens-wrap{position:absolute;z-index:5;display:flex;flex-wrap:wrap;gap:2px;pointer-events:none}
+.bottom-edge .tokens-wrap{bottom:3px;left:50%;transform:translateX(-50%)}
+.top-edge .tokens-wrap{top:3px;left:50%;transform:translateX(-50%)}
+.left-edge .tokens-wrap{top:50%;left:3px;transform:translateY(-50%)}
+.right-edge .tokens-wrap{top:50%;right:3px;transform:translateY(-50%)}
+.corner .tokens-wrap{bottom:5px;right:5px;transform:none}
+.ptoken{width:14px;height:14px;border-radius:50%;border:2px solid rgba(0,0,0,.5);box-shadow:0 0 6px rgba(0,0,0,.4);flex-shrink:0}
+.ptoken.active-token{animation:tPulse 1.2s ease-in-out infinite}
+@keyframes tPulse{0%,100%{box-shadow:0 0 6px rgba(0,0,0,.4)}50%{box-shadow:0 0 10px rgba(255,255,255,.3)}}
+
+/* Center */
+.board-center{grid-row:2/8;grid-column:2/8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px;position:relative;z-index:4}
+.center-title{font-family:'Creepster',cursive;font-size:clamp(.9rem,2.2vw,1.4rem);color:var(--accent);text-shadow:0 0 20px rgba(74,222,128,.2);text-align:center}
+.center-turn{font-size:.75rem;font-weight:700;padding:3px 12px;border-radius:6px;margin:2px 0;transition:all .3s}
+.dice-row{display:flex;align-items:center;gap:8px;margin:4px 0}
+.dice{width:42px;height:42px;background:linear-gradient(135deg,#f0f0f0,#ccc);border-radius:7px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:5px;gap:1px;box-shadow:2px 3px 8px rgba(0,0,0,.5),inset 0 1px 2px rgba(255,255,255,.5)}
+.dice.rolling{animation:dRoll .5s ease-out}
+@keyframes dRoll{0%{transform:rotateX(0) rotateZ(0) scale(1)}25%{transform:rotateX(180deg) rotateZ(90deg) scale(.8)}50%{transform:rotateX(360deg) rotateZ(180deg) scale(1.1)}75%{transform:rotateX(540deg) rotateZ(270deg) scale(.9)}100%{transform:rotateX(720deg) rotateZ(360deg) scale(1)}}
+.dot{width:5px;height:5px;background:#1a1a2e;border-radius:50%;align-self:center;justify-self:center;opacity:0;transition:opacity .15s}
+.dot.show{opacity:1}
+.roll-btn{background:linear-gradient(135deg,var(--accent),#22c55e);color:#0d0f0e;border:none;padding:7px 16px;border-radius:7px;font-family:'Creepster',cursive;font-size:.9rem;cursor:pointer;transition:all .2s;letter-spacing:1px;box-shadow:0 3px 10px rgba(74,222,128,.3)}
+.roll-btn:hover{transform:translateY(-1px);box-shadow:0 5px 16px rgba(74,222,128,.4)}
+.roll-btn:disabled{opacity:.3;cursor:not-allowed;transform:none;box-shadow:none}
+.center-stats{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;font-size:.68rem;width:100%;max-width:210px}
+.cs-item{display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,.25);padding:2px 7px;border-radius:4px}
+.cs-label{color:var(--muted)}.cs-val{font-weight:700}
+.cs-val.gold{color:var(--gold)}.cs-val.green{color:var(--accent)}.cs-val.pink{color:var(--pink)}
+.cur-bar{width:100%;max-width:210px;margin-top:1px}
+.cur-header{display:flex;justify-content:space-between;font-size:.6rem;margin-bottom:1px}
+.cur-label{font-weight:600}.cur-val{font-weight:700}
+.cur-track{height:7px;background:rgba(0,0,0,.3);border-radius:4px;overflow:hidden}
+.cur-fill{height:100%;border-radius:4px;transition:width .5s cubic-bezier(.22,1,.36,1);box-shadow:0 0 6px rgba(244,114,182,.3);position:relative}
+.cur-fill::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.12),transparent);animation:shimmer 2.5s infinite}
+@keyframes shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+
+/* Panels */
+.panel{background:var(--card);border:1px solid var(--border);border-radius:9px;padding:10px}
+.panel-title{font-family:'Creepster',cursive;font-size:1rem;color:var(--accent);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.panel-title i{font-size:.8rem}
+
+/* Player cards */
+.pcard{background:var(--bg2);border:2px solid var(--border);border-radius:8px;padding:8px;margin-bottom:6px;transition:all .3s;cursor:default}
+.pcard.active-pcard{box-shadow:0 0 14px rgba(74,222,128,.15)}
+.pcard-head{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.pcard-dot{width:16px;height:16px;border-radius:50%;flex-shrink:0;border:2px solid rgba(0,0,0,.4)}
+.pcard-name{font-weight:700;font-size:.85rem;flex:1}
+.pcard-badge{font-size:.6rem;padding:1px 6px;border-radius:4px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.pcard-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px;font-size:.68rem}
+.pcs{background:rgba(0,0,0,.2);padding:2px 5px;border-radius:3px;text-align:center}
+.pcs-val{font-weight:700;font-size:.75rem}
+.pcs-label{color:var(--muted);font-size:.58rem}
+.pcard-bar{height:5px;background:rgba(0,0,0,.2);border-radius:3px;margin-top:4px;overflow:hidden}
+.pcard-bar-fill{height:100%;border-radius:3px;transition:width .5s}
+
+/* Clue log */
+.clue-log{max-height:180px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.clue-entry{background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:5px 8px;margin-bottom:4px;font-size:.72rem;line-height:1.3;animation:clueIn .3s ease-out;border-left:3px solid var(--accent)}
+.clue-entry.bad{border-left-color:var(--danger)}.clue-entry.card-clue{border-left-color:var(--pink)}.clue-entry.card-event{border-left-color:var(--warn)}
+@keyframes clueIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:translateX(0)}}
+.clue-entry-title{font-weight:700;font-size:.74rem;margin-bottom:1px;display:flex;align-items:center;gap:4px}
+.clue-entry-who{font-size:.6rem;opacity:.6;margin-left:auto}
+.clue-entry-text{color:var(--muted)}
+.empty-log{color:var(--border);text-align:center;padding:16px 6px;font-style:italic;font-size:.75rem}
+
+/* Case file */
+.case-file{background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:9px;margin-top:6px}
+.case-file h4{font-family:'Creepster',cursive;color:var(--warn);font-size:.9rem;margin-bottom:3px}
+.case-file p{font-size:.72rem;color:var(--muted);line-height:1.4}
+.suspect-list{margin-top:5px}
+.suspect{display:flex;align-items:center;gap:6px;padding:4px 6px;margin-bottom:3px;background:var(--card);border-radius:5px;font-size:.75rem;cursor:pointer;transition:all .15s;border:1px solid transparent}
+.suspect:hover{border-color:var(--warn);background:var(--bg)}
+.suspect.sel{border-color:var(--danger);background:rgba(239,68,68,.08)}
+.suspect-icon{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;color:#fff;flex-shrink:0}
+.suspect-name{font-weight:600;font-size:.75rem}.suspect-role{color:var(--muted);font-size:.65rem}
+.solve-btn{width:100%;margin-top:6px;padding:9px;background:linear-gradient(135deg,var(--danger),#dc2626);color:#fff;border:none;border-radius:7px;font-family:'Creepster',cursive;font-size:.95rem;cursor:pointer;transition:all .2s;letter-spacing:1px;box-shadow:0 3px 10px rgba(239,68,68,.3)}
+.solve-btn:hover{transform:translateY(-1px);box-shadow:0 5px 16px rgba(239,68,68,.4)}
+.solve-btn:disabled{opacity:.2;cursor:not-allowed;transform:none;box-shadow:none}
+
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);backdrop-filter:blur(6px);z-index:100;display:none;align-items:center;justify-content:center}
+.modal-overlay.show{display:flex}
+.modal{background:var(--card);border:2px solid var(--border);border-radius:12px;padding:20px;max-width:420px;width:92%;text-align:center;animation:mIn .3s cubic-bezier(.22,1,.36,1)}
+@keyframes mIn{from{opacity:0;transform:scale(.92) translateY(14px)}to{opacity:1;transform:scale(1) translateY(0)}}
+.modal h2{font-family:'Creepster',cursive;font-size:1.4rem;margin-bottom:6px}
+.modal p{color:var(--muted);margin-bottom:5px;line-height:1.5;font-size:.85rem}
+.modal-band{height:5px;border-radius:3px;margin-bottom:12px}
+.mbtn{margin:3px;padding:8px 20px;border:none;border-radius:7px;font-family:'Creepster',cursive;font-size:.95rem;cursor:pointer;transition:all .15s;letter-spacing:1px}
+.mbtn.primary{background:linear-gradient(135deg,#22c55e,var(--accent));color:#0d0f0e;box-shadow:0 3px 10px rgba(74,222,128,.3)}
+.mbtn.primary:hover{transform:translateY(-1px)}
+.mbtn.ghost{background:transparent;color:var(--muted);border:1px solid var(--border)}
+.mbtn.ghost:hover{border-color:var(--muted)}
+.mbtn.danger{background:linear-gradient(135deg,var(--danger),#dc2626);color:#fff}
+.mbtn.gold{background:linear-gradient(135deg,#d97706,var(--gold));color:#1a1a0a}
+.modal-effect{margin-top:8px;padding:7px 10px;background:rgba(0,0,0,.2);border-radius:5px;font-size:.8rem;font-weight:600}
+
+/* Toast */
+.toast-wrap{position:fixed;top:12px;right:12px;z-index:200;display:flex;flex-direction:column;gap:5px;pointer-events:none}
+.toast{background:var(--card);border:1px solid var(--border);border-radius:7px;padding:8px 12px;font-size:.78rem;box-shadow:0 6px 20px rgba(0,0,0,.5);animation:tIn .3s ease-out,tOut .25s 2.5s ease-in forwards;display:flex;align-items:center;gap:7px;max-width:280px;pointer-events:auto}
+.toast.success{border-left:3px solid var(--accent)}.toast.error{border-left:3px solid var(--danger)}.toast.warning{border-left:3px solid var(--warn)}.toast.info{border-left:3px solid var(--cyan)}
+@keyframes tIn{from{opacity:0;transform:translateX(25px)}to{opacity:1;transform:translateX(0)}}
+@keyframes tOut{to{opacity:0;transform:translateY(-6px)}}
+
+/* Start Screen */
+.start-screen{position:fixed;inset:0;z-index:150;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+.start-screen.hide{animation:fadeOut .5s ease-in forwards;pointer-events:none}
+@keyframes fadeOut{to{opacity:0;visibility:hidden}}
+.start-screen h1{font-family:'Creepster',cursive;font-size:clamp(2.2rem,6vw,3.8rem);color:var(--accent);text-shadow:0 0 50px rgba(74,222,128,.25),0 4px 0 #1a5a2a;margin-bottom:4px}
+.start-sub{font-family:'Creepster',cursive;color:var(--gold);font-size:clamp(.85rem,2.2vw,1.2rem);margin-bottom:18px}
+.start-desc{color:var(--muted);max-width:440px;line-height:1.6;margin-bottom:20px;font-size:.88rem}
+.setup-area{margin-bottom:20px;width:100%;max-width:420px}
+.setup-row{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:12px}
+.setup-label{color:var(--muted);font-size:.85rem;min-width:80px;text-align:right}
+.pcount-btns{display:flex;gap:6px}
+.pcount-btn{width:40px;height:40px;border-radius:8px;border:2px solid var(--border);background:var(--card);color:var(--fg);font-size:1.1rem;font-weight:900;cursor:pointer;transition:all .2s;font-family:'Source Sans 3',sans-serif}
+.pcount-btn:hover{border-color:var(--accent);background:var(--felt2)}
+.pcount-btn.sel{border-color:var(--accent);background:var(--accent);color:#0d0f0e;box-shadow:0 0 12px rgba(74,222,128,.3)}
+.pname-inputs{display:flex;flex-direction:column;gap:5px;width:100%;max-width:280px;margin:0 auto}
+.pname-row{display:flex;align-items:center;gap:8px}
+.pname-dot{width:14px;height:14px;border-radius:50%;flex-shrink:0;border:2px solid rgba(0,0,0,.4)}
+.pname-row input{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:5px 8px;color:var(--fg);font-size:.82rem;outline:none;font-family:'Source Sans 3',sans-serif}
+.pname-row input:focus{border-color:var(--accent)}
+.start-btn{padding:12px 40px;background:linear-gradient(135deg,#22c55e,var(--accent));color:#0d0f0e;border:none;border-radius:9px;font-family:'Creepster',cursive;font-size:1.3rem;cursor:pointer;transition:all .3s;letter-spacing:2px;box-shadow:0 6px 30px rgba(74,222,128,.3)}
+.start-btn:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 10px 40px rgba(74,222,128,.4)}
+.start-rules{margin-top:16px;max-width:400px;text-align:left;font-size:.73rem;color:var(--border);line-height:1.55}
+.start-rules strong{color:var(--muted)}
+
+/* How to play */
+.how-play{font-size:.65rem;color:var(--border);line-height:1.5;margin-top:6px}
+.how-play strong{color:var(--muted)}
+
+/* Responsive */
+@media(max-width:1020px){.game-wrap{flex-direction:column;align-items:center}.side-col{width:100%;max-width:500px}}
+@media(max-width:600px){.board{max-width:96vw;grid-template-columns:48px repeat(6,1fr) 48px;grid-template-rows:48px repeat(6,1fr) 48px}.tile-name{font-size:.38rem}.tile-icon{font-size:.65rem}.tile-cost{font-size:.4rem}.bottom-edge .tile-band,.top-edge .tile-band{height:7px}.left-edge .tile-band,.right-edge .tile-band{width:7px}.center-title{font-size:.7rem}.roll-btn{padding:5px 10px;font-size:.8rem}.dice{width:34px;height:34px;padding:3px}.dot{width:4px;height:4px}.ptoken{width:10px;height:10px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<canvas id="particles"></canvas>
+<div class="atmo"></div>
+
+<!-- Start Screen -->
+<div class="start-screen" id="startScreen">
+  <h1>Melon Man</h1>
+  <div class="start-sub">Crime Clues — Multiplayer Board Game</div>
+  <p class="start-desc">The Emerald Seed has been stolen from the city museum. Roll the dice, investigate crime scenes, collect clues, and race to unmask the thief before your opponents.</p>
+  <div class="setup-area">
+    <div class="setup-row">
+      <span class="setup-label">Detectives:</span>
+      <div class="pcount-btns" id="pcountBtns"></div>
+    </div>
+    <div class="pname-inputs" id="pnameInputs"></div>
+  </div>
+  <button class="start-btn" onclick="startGame()">Start Investigation</button>
+  <div class="start-rules">
+    <strong>Rules:</strong> Take turns rolling dice and moving around the board. Land on crime scenes to investigate (costs money, earns clue points). Draw Clue and Event cards for surprises. Pass the Police Station for $200. Keep your Curiosity Index up — zero means you're out! First player with 5+ clue points who correctly identifies the thief wins.
+  </div>
+</div>
+
+<header id="gameHeader" style="display:none"><h1>Melon Man: Crime Clues</h1><p>Multiplayer Detective Board Game</p></header>
+<div class="game-wrap" id="gameUI" style="display:none">
+  <div class="board-col"><div class="board" id="board"></div></div>
+  <div class="side-col">
+    <div class="panel"><div class="panel-title"><i class="fas fa-users"></i> Detectives</div><div id="playerCards"></div></div>
+    <div class="panel"><div class="panel-title"><i class="fas fa-scroll"></i> Investigation Log</div><div class="clue-log" id="clueLog"><div class="empty-log">No discoveries yet...</div></div></div>
+    <div class="panel">
+      <div class="panel-title"><i class="fas fa-gavel"></i> Case File</div>
+      <div class="case-file">
+        <h4>The Museum Heist</h4>
+        <p>The "Emerald Seed" gem was stolen. Security wiped. Three suspects had access.</p>
+        <div class="suspect-list" id="suspectList"></div>
+        <button class="solve-btn" id="solveBtn" onclick="solveCase()" disabled>Solve The Case</button>
+      </div>
+      <div class="how-play"><strong>Tip:</strong> Get 5+ clue points, select a suspect on your turn, and solve. Wrong guess eliminates you!</div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal"><div class="modal" id="modalContent"></div></div>
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+/* ==================== DATA ==================== */
+const GROUP_COLORS={brown:'#8B5E3C',teal:'#14b8a6',pink:'#d946a8',amber:'#f59e0b',red:'#ef4444',green:'#22c55e'};
+const PLAYER_COLORS=['#4ade80','#fbbf24','#f472b6','#22d3ee'];
+const PLAYER_NAMES=['Melon Man','Agent Citrus','Inspector Berry','Officer Kiwi'];
+
+const TILES=[
+  {id:0,name:'Police Stn',type:'go',icon:'fa-shield-halved',edge:'bottom'},
+  {id:1,name:'Dark Alley',type:'crime',group:'brown',cost:60,icon:'fa-moon',edge:'bottom'},
+  {id:2,name:'Clue Card',type:'clue-card',icon:'fa-scroll',edge:'bottom'},
+  {id:3,name:'Old Warehouse',type:'crime',group:'brown',cost:80,icon:'fa-warehouse',edge:'bottom'},
+  {id:4,name:'Event Card',type:'event-card',icon:'fa-bolt',edge:'bottom'},
+  {id:5,name:'Harbor Docks',type:'crime',group:'teal',cost:120,icon:'fa-anchor',edge:'bottom'},
+  {id:6,name:'Clue Card',type:'clue-card',icon:'fa-scroll',edge:'bottom'},
+  {id:7,name:'Interrogation',type:'jail',icon:'fa-lock',edge:'bottom'},
+  {id:8,name:'Informant',type:'informant',icon:'fa-user-secret',edge:'right'},
+  {id:9,name:'City Museum',type:'crime',group:'teal',cost:140,icon:'fa-landmark',edge:'right'},
+  {id:10,name:'Bribe',type:'tax',amount:50,icon:'fa-hand-holding-dollar',edge:'right'},
+  {id:11,name:'Luxury Manor',type:'crime',group:'pink',cost:180,icon:'fa-building',edge:'right'},
+  {id:12,name:'Clue Card',type:'clue-card',icon:'fa-scroll',edge:'right'},
+  {id:13,name:'Jewelry Store',type:'crime',group:'pink',cost:200,icon:'fa-gem',edge:'right'},
+  {id:14,name:'Safe House',type:'free-parking',icon:'fa-house-chimney',edge:'top'},
+  {id:15,name:'Forensics Lab',type:'crime',group:'amber',cost:220,icon:'fa-flask',edge:'top'},
+  {id:16,name:'Event Card',type:'event-card',icon:'fa-bolt',edge:'top'},
+  {id:17,name:'Central Bank',type:'crime',group:'amber',cost:240,icon:'fa-building-columns',edge:'top'},
+  {id:18,name:'Informant',type:'informant',icon:'fa-user-secret',edge:'top'},
+  {id:19,name:'Grand Hotel',type:'crime',group:'red',cost:280,icon:'fa-hotel',edge:'top'},
+  {id:20,name:'Clue Card',type:'clue-card',icon:'fa-scroll',edge:'top'},
+  {id:21,name:'Go to Jail',type:'go-to-jail',icon:'fa-gavel',edge:'top'},
+  {id:22,name:'Evidence Fee',type:'tax',amount:75,icon:'fa-receipt',edge:'left'},
+  {id:23,name:'Corp. Office',type:'crime',group:'red',cost:300,icon:'fa-briefcase',edge:'left'},
+  {id:24,name:'Clue Card',type:'clue-card',icon:'fa-scroll',edge:'left'},
+  {id:25,name:'Rooftop',type:'crime',group:'green',cost:340,icon:'fa-mountain-sun',edge:'left'},
+  {id:26,name:'Event Card',type:'event-card',icon:'fa-bolt',edge:'left'},
+  {id:27,name:'Underground Lab',type:'crime',group:'green',cost:380,icon:'fa-vial',edge:'left'},
+];
+
+const CLUE_CARDS=[
+  {title:'Lab Chemical Trace',text:'Chemicals found only in museum restoration rooms.',effect:'clue',value:1,curiosity:5,good:true},
+  {title:'Dead End',text:'Anonymous tip leads nowhere. Wasted effort.',effect:'curiosity',value:-12,good:false},
+  {title:'Security Footage',text:'Camera shows figure matching the curator\'s build.',effect:'clue',value:1,curiosity:10,good:true},
+  {title:'Torn Receipt',text:'Receipt for diamond cutting tools found. Name partially visible.',effect:'clue',value:1,curiosity:5,good:true},
+  {title:'Flooded Evidence',text:'Storm floods evidence room. Notes lost!',effect:'money',value:-50,good:false},
+  {title:'Brave Witness',text:'Witness comes forward with a critical detail.',effect:'clue',value:1,curiosity:15,good:true},
+  {title:'Bank Transaction',text:'Suspicious transaction at central bank detected.',effect:'clue',value:1,curiosity:5,good:true},
+  {title:'Cold Trail',text:'Curiosity wanes as trail goes completely cold.',effect:'curiosity',value:-18,good:false},
+  {title:'Fiber Match',text:'Fibers linked to a specific type of formal wear.',effect:'clue',value:1,curiosity:10,good:true},
+  {title:'Extra Funds',text:'Police chief grants extra investigation funds.',effect:'money',value:100,good:true},
+  {title:'Encrypted Msg',text:'Encrypted message discovered. Will take time to decode.',effect:'curiosity',value:8,good:true},
+  {title:'Rival\'s Tip',text:'Rival detective shares a useful observation.',effect:'clue',value:1,curiosity:10,good:true},
+];
+
+const EVENT_CARDS=[
+  {title:'Mayor\'s Reward',text:'The mayor announces a reward for solving the case!',effect:'money',value:150,good:true},
+  {title:'Media Frenzy',text:'Media frenzy makes investigation harder.',effect:'curiosity',value:-12,good:false},
+  {title:'Anonymous Envelope',text:'Envelope with photograph inside received.',effect:'clue',value:1,curiosity:10,good:true},
+  {title:'Car Trouble',text:'Car breaks down. Repair costs.',effect:'money',value:-75,good:false},
+  {title:'Key Witness',text:'Breakthrough! Key witness agrees to talk.',effect:'clue',value:1,curiosity:20,good:true},
+  {title:'Lawyer\'s Threat',text:'Suspect\'s lawyer sends threatening letter.',effect:'curiosity',value:-10,good:false},
+  {title:'Lab Assistance',text:'Forensic lab offers free expedited analysis.',effect:'clue',value:1,curiosity:5,good:true},
+  {title:'Lucky Break',text:'Small lottery win — unexpected funds!',effect:'money',value:80,good:true},
+  {title:'Evidence Contamination',text:'Collected evidence gets contaminated.',effect:'curiosity',value:-15,good:false},
+  {title:'Inside Source',text:'Museum insider leaks crucial information.',effect:'clue',value:1,curiosity:15,good:true},
+];
+
+const SUSPECTS=[
+  {id:'voss',name:'Dr. Helena Voss',role:'Museum Curator',color:'#ef4444',initial:'V',guilty:true},
+  {id:'blade',name:'Marcus Blade',role:'Art Dealer',color:'#f59e0b',initial:'B',guilty:false},
+  {id:'chen',name:'Prof. Kai Chen',role:'Gemologist',color:'#22d3ee',initial:'C',guilty:false},
+];
+
+const DICE_DOTS={1:[5],2:[3,7],3:[3,5,7],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]};
+
+/* ==================== STATE ==================== */
+let G={players:[],cur:0,active:false,rolling:false,usedCC:new Set(),usedEC:new Set(),fpPool:0,log:[],winner:null};
+let setupCount=2;
+
+function makePlayer(idx,name){
+  return{id:idx,name:name,color:PLAYER_COLORS[idx],pos:0,money:500,cluePoints:0,curiosity:40,score:0,owned:new Set(),inJail:false,alive:true,suspect:null,eliminated:false};
+}
+
+/* ==================== SETUP SCREEN ==================== */
+(function initSetup(){
+  const wrap=document.getElementById('pcountBtns');
+  [2,3,4].forEach(n=>{
+    const b=document.createElement('button');
+    b.className='pcount-btn'+(n===2?' sel':'');
+    b.textContent=n;
+    b.onclick=()=>{setupCount=n;wrap.querySelectorAll('.pcount-btn').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');renderNameInputs()};
+    wrap.appendChild(b);
+  });
+  renderNameInputs();
+})();
+
+function renderNameInputs(){
+  const wrap=document.getElementById('pnameInputs');
+  wrap.innerHTML='';
+  for(let i=0;i<setupCount;i++){
+    const row=document.createElement('div');
+    row.className='pname-row';
+    row.innerHTML=`<div class="pname-dot" style="background:${PLAYER_COLORS[i]}"></div><input type="text" id="pname${i}" value="${PLAYER_NAMES[i]}" maxlength="16" placeholder="Player ${i+1}">`;
+    wrap.appendChild(row);
+  }
+}
+
+/* ==================== GRID POSITION ==================== */
+function gridPos(id){
+  if(id<=7)return{r:8,c:id+1};
+  if(id<=13)return{r:8-(id-7),c:8};
+  if(id<=21)return{r:1,c:8-(id-14)};
+  return{r:id-20,c:1};
+}
+
+/* ==================== RENDER BOARD ==================== */
+function renderBoard(){
+  const b=document.getElementById('board');
+  b.innerHTML='';
+  TILES.forEach(t=>{
+    const p=gridPos(t.id);
+    const el=document.createElement('div');
+    let cls='tile '+t.edge;
+    if(t.type==='go'||t.type==='jail'||t.type==='free-parking'||t.type==='go-to-jail')cls+=' corner';
+    if(t.type==='clue-card')cls+=' clue-card-tile';
+    if(t.type==='event-card')cls+=' event-card-tile';
+    if(t.type==='informant')cls+=' informant-tile';
+    if(t.type==='tax')cls+=' tax-tile';
+    el.className=cls;
+    el.style.gridRow=p.r;el.style.gridColumn=p.c;
+    el.setAttribute('aria-label','Tile '+(t.id+1)+': '+t.name);
+    el.onclick=()=>showTileInfo(t.id);
+    let html='';
+    if(t.type==='crime')html+=`<div class="tile-band" style="background:${GROUP_COLORS[t.group]}"></div>`;
+    html+=`<div class="tile-body"><i class="fas ${t.icon} tile-icon"></i><div class="tile-name">${t.name}</div>`;
+    if(t.type==='crime')html+=`<div class="tile-cost">$${t.cost}</div>`;
+    if(t.type==='tax')html+=`<div class="tile-cost" style="color:var(--danger)">$${t.amount}</div>`;
+    html+=`</div>`;
+    // Player tokens on this tile
+    const playersHere=G.players.filter(pl=>pl.pos===t.id&&!pl.eliminated);
+    if(playersHere.length){
+      html+=`<div class="tokens-wrap">`;
+      playersHere.forEach(pl=>{
+        const isAct=pl.id===G.cur&&!G.rolling;
+        html+=`<div class="ptoken${isAct?' active-token':''}" style="background:${pl.color}"></div>`;
+      });
+      html+=`</div>`;
+    }
+    el.innerHTML=html;
+    b.appendChild(el);
+  });
+  // Center
+  const cp=G.players[G.cur];
+  const center=document.createElement('div');
+  center.className='board-center';
+  const canRoll=G.active&&!G.rolling&&!cp.inJail;
+  const canPay=cp.inJail&&cp.money>=50;
+  center.innerHTML=`
+    <div class="center-title">Melon Man</div>
+    <div class="center-sub" style="font-size:.7rem;color:var(--muted)">Crime Clues</div>
+    <div class="center-turn" style="color:${cp.color};background:${cp.color}15;border:1px solid ${cp.color}40">
+      <i class="fas fa-caret-right"></i> ${cp.name}'s Turn
+    </div>
+    <div class="dice-row">
+      <div class="dice" id="dice">${Array.from({length:9},(_,i)=>`<span class="dot" data-pos="${i+1}"></span>`).join('')}</div>
+      <button class="roll-btn" id="rollBtn" onclick="rollDice()" ${!canRoll&&!canPay?'disabled':''}>${cp.inJail?'Pay $50':'Roll'}</button>
+    </div>
+    <div class="center-stats">
+      <div class="cs-item"><span class="cs-label"><i class="fas fa-dollar-sign"></i> $</span><span class="cs-val gold" id="csMoney">$${cp.money}</span></div>
+      <div class="cs-item"><span class="cs-label"><i class="fas fa-search"></i> Clues</span><span class="cs-val green" id="csClues">${cp.cluePoints}/5</span></div>
+      <div class="cs-item"><span class="cs-label"><i class="fas fa-map-pin"></i> Tile</span><span class="cs-val" id="csPos">${cp.pos+1}</span></div>
+      <div class="cs-item"><span class="cs-label"><i class="fas fa-star"></i> Score</span><span class="cs-val gold" id="csScore">${cp.score}</span></div>
+    </div>
+    <div class="cur-bar">
+      <div class="cur-header"><span class="cur-label" style="color:${cp.color}"><i class="fas fa-brain"></i> Curiosity</span><span class="cur-val" style="color:${cp.color}" id="csCur">${Math.round(cp.curiosity)}%</span></div>
+      <div class="cur-track"><div class="cur-fill" id="csCurFill" style="width:${cp.curiosity}%;background:linear-gradient(90deg,${cp.color},${cp.color}88)"></div></div>
+    </div>
+  `;
+  b.appendChild(center);
+  renderDice(null);
+}
+
+/* ==================== PLAYER CARDS ==================== */
+function renderPlayerCards(){
+  const wrap=document.getElementById('playerCards');
+  wrap.innerHTML='';
+  G.players.forEach(p=>{
+    const el=document.createElement('div');
+    el.className='pcard'+(p.id===G.cur?' active-pcard':'');
+    if(p.eliminated)el.style.opacity='.35';
+    el.style.borderColor=p.id===G.cur?p.color:'var(--border)';
+    el.innerHTML=`
+      <div class="pcard-head">
+        <div class="pcard-dot" style="background:${p.color}"></div>
+        <div class="pcard-name" style="color:${p.color}">${p.name}</div>
+        ${p.eliminated?'<span class="pcard-badge" style="background:var(--danger);color:#fff">OUT</span>':''}
+        ${p.inJail&&!p.eliminated?'<span class="pcard-badge" style="background:var(--warn);color:#1a1a0a">JAIL</span>':''}
+      </div>
+      <div class="pcard-stats">
+        <div class="pcs"><div class="pcs-val gold">$${p.money}</div><div class="pcs-label">Funds</div></div>
+        <div class="pcs"><div class="pcs-val green">${p.cluePoints}/5</div><div class="pcs-label">Clues</div></div>
+        <div class="pcs"><div class="pcs-val" style="color:${p.color}">${p.score}</div><div class="pcs-label">Score</div></div>
+      </div>
+      <div class="pcard-bar"><div class="pcard-bar-fill" style="width:${p.curiosity}%;background:${p.color}"></div></div>
+    `;
+    wrap.appendChild(el);
+  });
+}
+
+/* ==================== SUSPECTS ==================== */
+function renderSuspects(){
+  const l=document.getElementById('suspectList');l.innerHTML='';
+  const cp=G.players[G.cur];
+  SUSPECTS.forEach(s=>{
+    const el=document.createElement('div');
+    el.className='suspect'+(cp.suspect===s.id?' sel':'');
+    el.innerHTML=`<div class="suspect-icon" style="background:${s.color}">${s.initial}</div><div><div class="suspect-name">${s.name}</div><div class="suspect-role">${s.role}</div></div>`;
+    el.onclick=()=>{cp.suspect=s.id;renderSuspects();updateSolveBtn()};
+    l.appendChild(el);
+  });
+}
+
+function updateSolveBtn(){
+  const cp=G.players[G.cur];
+  document.getElementById('solveBtn').disabled=!(cp.suspect&&cp.cluePoints>=5&&G.active&&!cp.eliminated);
+}
+
+/* ==================== CLUE LOG ==================== */
+function renderClueLog(){
+  const log=document.getElementById('clueLog');
+  if(!G.log.length){log.innerHTML='<div class="empty-log">No discoveries yet...</div>';return}
+  log.innerHTML='';
+  [...G.log].reverse().forEach(e=>{
+    const el=document.createElement('div');
+    el.className='clue-entry'+(e.bad?' bad':'')+(e.cardType==='clue'?' card-clue':'')+(e.cardType==='event'?' card-event':'');
+    el.innerHTML=`<div class="clue-entry-title"><i class="fas ${e.icon||'fa-circle-dot'}" style="color:${e.color||'var(--accent)'}"></i> ${e.title}<span class="clue-entry-who" style="color:${e.color}">${e.who}</span></div><div class="clue-entry-text">${e.text}</div>`;
+    log.appendChild(el);
+  });
+  log.scrollTop=0;
+}
+
+/* ==================== DICE ==================== */
+function renderDice(val){
+  document.querySelectorAll('#dice .dot').forEach(d=>d.classList.remove('show'));
+  if(val&&DICE_DOTS[val])DICE_DOTS[val].forEach(p=>{const d=document.querySelector(`#dice .dot[data-pos="${p}"]`);if(d)d.classList.add('show')});
+}
+
+function rollDice(){
+  if(!G.active||G.rolling)return;
+  const cp=G.players[G.cur];
+  if(cp.eliminated){nextTurn();return}
+  if(cp.inJail){
+    if(cp.money>=50){
+      cp.money-=50;cp.inJail=false;
+      showToast(`${cp.name} paid $50 bail.`,'info');
+      addLog('Bail Paid',`${cp.name} released from Interrogation Room.`,'fa-unlock',false,null,cp);
+    }else{
+      eliminatePlayer(cp,'Cannot afford bail!');
+      return;
+    }
+  }
+  G.rolling=true;
+  const btn=document.getElementById('rollBtn');
+  const dice=document.getElementById('dice');
+  if(btn)btn.disabled=true;
+  if(dice)dice.classList.add('rolling');
+  let ticks=0;
+  const iv=setInterval(()=>{
+    renderDice(Math.floor(Math.random()*6)+1);
+    if(++ticks>=10){
+      clearInterval(iv);
+      const val=Math.floor(Math.random()*6)+1;
+      renderDice(val);
+      if(dice)dice.classList.remove('rolling');
+      G.rolling=false;
+      cp.curiosity=Math.max(0,cp.curiosity-3);
+      movePlayer(cp,val);
+    }
+  },55);
+}
+
+/* ==================== MOVEMENT ==================== */
+function movePlayer(pl,steps){
+  const oldPos=pl.pos;
+  const newPos=(pl.pos+steps)%TILES.length;
+  if(newPos<oldPos){
+    pl.money+=200;
+    addLog('Passed GO',`${pl.name} collected $200.`,'fa-shield-halved',false,null,pl);
+    showToast(`${pl.name} passed Police Station! +$200`,'success');
+  }
+  let cur=oldPos;
+  const iv=setInterval(()=>{
+    if(cur===newPos){clearInterval(iv);pl.pos=newPos;renderBoard();renderPlayerCards();landOnTile(pl,newPos);return}
+    cur=(cur+1)%TILES.length;
+    pl.pos=cur;
+    renderBoard();
+  },100);
+}
+
+/* ==================== TILE EFFECTS ==================== */
+function landOnTile(pl,id){
+  const t=TILES[id];
+  switch(t.type){
+    case 'go': showToast(`${pl.name} at Police Station.`,'info');finishTurn(pl);break;
+    case 'jail': showToast(`${pl.name} visiting Interrogation Room.`,'info');finishTurn(pl);break;
+    case 'free-parking':
+      if(G.fpPool>0){pl.money+=G.fpPool;showToast(`${pl.name} collects $${G.fpPool} from Safe House!`,'success');addLog('Safe House',`Collected $${G.fpPool}.`,'fa-house-chimney',false,null,pl);G.fpPool=0}
+      else showToast(`${pl.name} at Safe House — nothing to collect.`,'info');
+      finishTurn(pl);break;
+    case 'go-to-jail':
+      pl.inJail=true;pl.pos=7;
+      addLog('Arrested!',`${pl.name} sent to Interrogation Room.`,'fa-gavel',true,null,pl);
+      showToast(`${pl.name} sent to Interrogation Room!`,'error');
+      renderBoard();renderPlayerCards();finishTurn(pl);break;
+    case 'crime': handleCrimeTile(pl,t);break;
+    case 'clue-card': drawCard(pl,'clue');break;
+    case 'event-card': drawCard(pl,'event');break;
+    case 'informant': handleInformant(pl);break;
+    case 'tax': handleTax(pl,t);break;
+  }
+}
+
+function handleCrimeTile(pl,t){
+  if(pl.owned.has(t.id)){
+    pl.curiosity=Math.min(100,pl.curiosity+5);pl.score+=10;
+    showToast(`${pl.name} revisited ${t.name}. +5 Curiosity.`,'info');
+    addLog('Revisited: '+t.name,'Reviewed findings. +5 Curiosity.','fa-redo',false,null,pl);
+    renderBoard();renderPlayerCards();finishTurn(pl);
+  }else if(pl.money>=t.cost){
+    showCrimeModal(pl,t);
+  }else{
+    showToast(`${pl.name} can't afford ${t.name} ($${t.cost}).`,'error');
+    finishTurn(pl);
+  }
+}
+
+function showCrimeModal(pl,t){
+  const c=GROUP_COLORS[t.group];
+  showModal(`
+    <div class="modal-band" style="background:${c}"></div>
+    <h2 style="color:${c}">${t.name}</h2>
+    <p style="color:${pl.color};font-weight:600">${pl.name}'s turn</p>
+    <p>Investigate this crime scene?</p>
+    <p style="font-size:.8rem;color:var(--muted)">Cost: <strong style="color:var(--gold)">$${t.cost}</strong> | Reward: <strong style="color:var(--accent)">+1 Clue Point, +10 Curiosity</strong></p>
+    <div style="margin-top:10px;display:flex;gap:6px;justify-content:center">
+      <button class="mbtn primary" onclick="investigate(${pl.id},${t.id})">Investigate</button>
+      <button class="mbtn ghost" onclick="hideModal();finishTurn(G.players[${pl.id}])">Skip</button>
+    </div>
+  `);
+}
+
+function investigate(plId,tileId){
+  hideModal();
+  const pl=G.players[plId];
+  const t=TILES[tileId];
+  pl.money-=t.cost;pl.owned.add(tileId);pl.cluePoints++;pl.curiosity=Math.min(100,pl.curiosity+10);pl.score+=50;
+  addLog('Investigated: '+t.name,`Evidence found at ${t.name}.`,'fa-magnifying-glass',false,null,pl);
+  showToast(`${pl.name} investigated ${t.name}! +1 Clue Point`,'success');
+  renderBoard();renderPlayerCards();updateSolveBtn();finishTurn(pl);
+}
+
+function drawCard(pl,type){
+  const pool=type==='clue'?CLUE_CARDS:EVENT_CARDS;
+  const used=type==='clue'?G.usedCC:G.usedEC;
+  const avail=pool.map((_,i)=>i).filter(i=>!used.has(i));
+  if(!avail.length){showToast('No more cards!','info');finishTurn(pl);return}
+  const idx=avail[Math.floor(Math.random()*avail.length)];
+  used.add(idx);
+  const card=pool[idx];
+  // Apply effects
+  let fx='';
+  switch(card.effect){
+    case 'clue':pl.cluePoints++;fx='+1 Clue Point';break;
+    case 'money':pl.money+=card.value;fx=(card.value>0?'+':'')+`$${card.value}`;break;
+    case 'curiosity':pl.curiosity=Math.max(0,Math.min(100,pl.curiosity+card.value));fx=(card.value>0?'+':'')+`${card.value}% Curiosity`;break;
+  }
+  if(card.curiosity&&card.effect!=='curiosity'){pl.curiosity=Math.max(0,Math.min(100,pl.curiosity+card.curiosity));fx+=`, +${card.curiosity}% Curiosity`}
+  pl.score+=card.good?20:-10;
+  addLog(card.title,card.text+(fx?' ('+fx+')':''),card.good?'fa-check-circle':'fa-times-circle',!card.good,type,pl);
+  const bandColor=type==='clue'?'var(--pink)':'var(--warn)';
+  showModal(`
+    <div class="modal-band" style="background:${bandColor}"></div>
+    <h2 style="color:${bandColor}">${type==='clue'?'Clue Card':'Event Card'}</h2>
+    <p style="color:${pl.color};font-weight:600">${pl.name}</p>
+    <p style="font-style:italic;margin:10px 0">"${card.text}"</p>
+    <div class="modal-effect" style="color:${card.good?'var(--accent)':'var(--danger)'}">
+      <i class="fas ${card.good?'fa-arrow-up':'fa-arrow-down'}"></i> ${fx}
+    </div>
+    <button class="mbtn primary" onclick="hideModal();afterCard()" style="margin-top:12px">OK</button>
+  `);
+}
+
+function afterCard(){
+  renderBoard();renderPlayerCards();updateSolveBtn();finishTurn(G.players[G.cur]);
+}
+
+function handleInformant(pl){
+  if(pl.money>=25){
+    showModal(`
+      <div class="modal-band" style="background:var(--cyan)"></div>
+      <h2 style="color:var(--cyan)">Informant</h2>
+      <p style="color:${pl.color};font-weight:600">${pl.name}</p>
+      <p>Pay $25 for a secret tip? (+15 Curiosity)</p>
+      <div style="margin-top:10px;display:flex;gap:6px;justify-content:center">
+        <button class="mbtn primary" onclick="buyInformant(${pl.id})">Pay $25</button>
+        <button class="mbtn ghost" onclick="hideModal();finishTurn(G.players[${pl.id}])">Decline</button>
+      </div>
+    `);
+  }else{showToast(`${pl.name} can't afford informant ($25).`,'error');finishTurn(pl)}
+}
+
+function buyInformant(plId){
+  hideModal();
+  const pl=G.players[plId];
+  pl.money-=25;pl.curiosity=Math.min(100,pl.curiosity+15);
+  const tips=['The thief wore designer shoes.','White sedan spotted near museum.','Alarm disabled from inside.','Thief knew the case combination.','Museum keycard was cloned.'];
+  const tip=tips[Math.floor(Math.random()*tips.length)];
+  addLog('Informant Tip',tip,'fa-user-secret',false,null,pl);
+  showToast(`${pl.name}: "${tip}"`,'info');
+  renderBoard();renderPlayerCards();finishTurn(pl);
+}
+
+function handleTax(pl,t){
+  pl.money-=t.amount;G.fpPool+=t.amount;
+  addLog(t.name,`Paid $${t.amount}.`,'fa-receipt',true,null,pl);
+  showToast(`${pl.name} paid $${t.amount}.`,'warning');
+  renderBoard();renderPlayerCards();finishTurn(pl);
+}
+
+/* ==================== TURN MANAGEMENT ==================== */
+function finishTurn(pl){
+  // Check elimination conditions
+  if(pl.curiosity<=0){eliminatePlayer(pl,'Curiosity dropped to zero!');return}
+  if(pl.money<0){eliminatePlayer(pl,'Went bankrupt!');return}
+  // Check win condition — auto-solve if 5+ clues and suspect selected
+  if(pl.cluePoints>=5&&pl.suspect){
+    // Don't auto-solve, let them choose
+  }
+  // Next turn
+  setTimeout(nextTurn,400);
+}
+
+function nextTurn(){
+  if(!G.active)return;
+  // Find next alive player
+  let attempts=0;
+  do{
+    G.cur=(G.cur+1)%G.players.length;
+    attempts++;
+    if(attempts>G.players.length){
+      // All eliminated? shouldn't happen but safety
+      endGame(null,'All detectives have been eliminated.');
+      return;
+    }
+  }while(G.players[G.cur].eliminated);
+  renderBoard();renderPlayerCards();renderSuspects();updateSolveBtn();
+  const cp=G.players[G.cur];
+  showToast(`${cp.name}'s turn.`,'info');
+}
+
+function eliminatePlayer(pl,reason){
+  pl.eliminated=true;pl.alive=false;
+  addLog('Eliminated',`${pl.name}: ${reason}`,'fa-skull',true,null,pl);
+  showToast(`${pl.name} eliminated: ${reason}`,'error');
+  renderBoard();renderPlayerCards();
+  // Check if only one player left
+  const alive=G.players.filter(p=>!p.eliminated);
+  if(alive.length===1){
+    endGame(alive[0],'All other detectives eliminated!');
+  }else if(alive.length===0){
+    endGame(null,'All detectives eliminated.');
+  }else{
+    setTimeout(nextTurn,600);
+  }
+}
+
+/* ==================== SOLVE ==================== */
+function solveCase(){
+  if(!G.active)return;
+  const cp=G.players[G.cur];
+  if(!cp.suspect||cp.cluePoints<5||cp.eliminated)return;
+  const sus=SUSPECTS.find(s=>s.id===cp.suspect);
+  if(sus.guilty){
+    const bonus=Math.floor(cp.curiosity*2)+Math.floor(cp.money/3)+(cp.cluePoints*50);
+    cp.score+=bonus;
+    endGame(cp,`<strong>${cp.name}</strong> correctly identified <strong>${sus.name}</strong> as the thief! Bonus: +${bonus}`);
+  }else{
+    addLog('Wrong Guess',`${cp.name} accused ${sus.name} — WRONG!`,'fa-times-circle',true,null,cp);
+    showToast(`${cp.name} chose wrong! ${sus.name} is innocent!`,'error');
+    eliminatePlayer(cp,'Accused the wrong suspect!');
+  }
+}
+
+/* ==================== END GAME ==================== */
+function endGame(winner,msg){
+  G.active=false;G.winner=winner;
+  const btn=document.getElementById('rollBtn');if(btn)btn.disabled=true;
+  const wColor=winner?winner.color:'var(--danger)';
+  const wTitle=winner?`${winner.name} Wins!`:'Nobody Wins';
+  showModal(`
+    <h2 style="color:${wColor}">${wTitle}</h2>
+    <p>${msg}</p>
+    <div style="margin-top:12px;text-align:left;font-size:.8rem;line-height:1.7">
+      ${G.players.map(p=>`<div style="margin-bottom:6px;padding:6px 8px;background:rgba(0,0,0,.2);border-radius:5px;border-left:3px solid ${p.color}">
+        <strong style="color:${p.color}">${p.name}</strong> ${p.eliminated?'<span style="color:var(--danger)">(Eliminated)</span>':''}<br>
+        Score: <strong>${p.score}</strong> | Clues: ${p.cluePoints} | Money: $${Math.max(0,p.money)} | Curiosity: ${Math.round(Math.max(0,p.curiosity))}%
+      </div>`).join('')}
+    </div>
+    <button class="mbtn ${winner?'primary':'danger'}" onclick="restartGame()" style="margin-top:12px">Play Again</button>
+  `);
+}
+
+function restartGame(){
+  hideModal();
+  const names=G.players.map(p=>p.name);
+  G={players:names.map((n,i)=>makePlayer(i,n)),cur:0,active:true,rolling:false,usedCC:new Set(),usedEC:new Set(),fpPool:0,log:[],winner:null};
+  renderBoard();renderPlayerCards();renderSuspects();renderClueLog();updateSolveBtn();
+  showToast('New case opened!','success');
+}
+
+/* ==================== TILE INFO ==================== */
+function showTileInfo(id){
+  const t=TILES[id];
+  const owners=G.players.filter(p=>p.owned.has(id)).map(p=>p.name);
+  let desc='';
+  switch(t.type){
+    case 'go':desc='Pass here to collect $200 investigation budget.';break;
+    case 'jail':desc='Visiting or imprisoned here. Pay $50 bail to escape.';break;
+    case 'free-parking':desc=`Collect tax pool. Current pool: $${G.fpPool}`;break;
+    case 'go-to-jail':desc='Instantly sent to Interrogation Room.';break;
+    case 'crime':desc=owners.length?`Investigated by: ${owners.join(', ')}. Revisit for +5 Curiosity.`:`Uninvestigated. Pay $${t.cost} for +1 Clue Point.`;break;
+    case 'clue-card':desc='Draw a Clue Card — random effects.';break;
+    case 'event-card':desc='Draw an Event Card — story events.';break;
+    case 'informant':desc='Pay $25 for a tip and +15 Curiosity.';break;
+    case 'tax':desc=`Pay $${t.amount}. Money goes to Safe House pool.`;break;
+  }
+  // Players on this tile
+  const here=G.players.filter(p=>p.pos===id&&!p.eliminated);
+  const hereHtml=here.length?`<p style="margin-top:6px;font-size:.78rem">${here.map(p=>`<span style="color:${p.color};font-weight:600">${p.name}</span>`).join(', ')} ${here.length===1?'is':'are'} here.</p>`:'';
+  const col=t.type==='crime'?GROUP_COLORS[t.group]:'var(--muted)';
+  showModal(`
+    <div class="modal-band" style="background:${col}"></div>
+    <h2 style="color:${col}">${t.name}</h2>
+    <p>${desc}</p>
+    ${hereHtml}
+    <button class="mbtn ghost" onclick="hideModal()" style="margin-top:10px">Close</button>
+  `);
+}
+
+/* ==================== LOGGING ==================== */
+function addLog(title,text,icon,bad,cardType,pl){
+  G.log.push({title,text,icon:icon||'fa-circle-dot',bad:!!bad,cardType:cardType||null,who:pl?pl.name:'System',color:pl?pl.color:'var(--muted)'});
+  renderClueLog();
+}
+
+/* ==================== MODAL & TOAST ==================== */
+function showModal(html){const c=document.getElementById('modalContent');if(html)c.innerHTML=html;const o=document.getElementById('modal');o.classList.add('show');o.onclick=e=>{if(e.target===o)hideModal()}}
+function hideModal(){document.getElementById('modal').classList.remove('show')}
+function showToast(msg,type='info'){
+  const w=document.getElementById('toastWrap');
+  const t=document.createElement('div');
+  t.className='toast '+type;
+  const icons={success:'fa-check-circle',error:'fa-exclamation-circle',warning:'fa-exclamation-triangle',info:'fa-info-circle'};
+  const colors={success:'var(--accent)',error:'var(--danger)',warning:'var(--warn)',info:'var(--cyan)'};
+  t.innerHTML=`<i class="fas ${icons[type]}" style="color:${colors[type]};flex-shrink:0"></i><span>${msg}</span>`;
+  w.appendChild(t);
+  setTimeout(()=>t.remove(),3200);
+}
+
+/* ==================== PARTICLES ==================== */
+(function(){
+  const c=document.getElementById('particles'),ctx=c.getContext('2d');
+  let ps=[];
+  function resize(){c.width=innerWidth;c.height=innerHeight}
+  resize();addEventListener('resize',resize);
+  for(let i=0;i<30;i++)ps.push({x:Math.random()*c.width,y:Math.random()*c.height,r:Math.random()*1.5+.3,dx:(Math.random()-.5)*.2,dy:(Math.random()-.5)*.2,a:Math.random()*.15+.03,col:Math.random()>.5?'74,222,128':'251,191,36'});
+  (function anim(){ctx.clearRect(0,0,c.width,c.height);for(const p of ps){p.x+=p.dx;p.y+=p.dy;if(p.x<0)p.x=c.width;if(p.x>c.width)p.x=0;if(p.y<0)p.y=c.height;if(p.y>c.height)p.y=0;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(.1,p.r),0,Math.PI*2);ctx.fillStyle=`rgba(${p.col},${p.a})`;ctx.fill()}requestAnimationFrame(anim)})();
+})();
+
+/* ==================== START GAME ==================== */
+function startGame(){
+  document.getElementById('startScreen').classList.add('hide');
+  document.getElementById('gameHeader').style.display='';
+  document.getElementById('gameUI').style.display='';
+  const names=[];
+  for(let i=0;i<setupCount;i++){
+    const inp=document.getElementById('pname'+i);
+    names.push(inp&&inp.value.trim()?inp.value.trim():PLAYER_NAMES[i]);
+  }
+  G={players:names.map((n,i)=>makePlayer(i,n)),cur:0,active:true,rolling:false,usedCC:new Set(),usedEC:new Set(),fpPool:0,log:[],winner:null};
+  renderBoard();renderPlayerCards();renderSuspects();renderClueLog();updateSolveBtn();
+  setTimeout(()=>{document.getElementById('startScreen').style.display='none';showToast('The Emerald Seed has been stolen! Begin investigating!','warning')},500);
+}
+
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'&&G.active&&!G.rolling){e.preventDefault();rollDice()}
+  if(e.code==='Escape')hideModal();
+});
+</script>
+</body>
+</html>
